@@ -1,0 +1,8 @@
+{
+  "name": "membership-mcp-page-helper",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  }
+}
