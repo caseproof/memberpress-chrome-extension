@@ -91,7 +91,15 @@ function showElsewhere(site) {
       'On ' + site.label + ', go to Members, a member’s profile, Subscriptions, Transactions, Memberships, Rules, Coupons, Groups or Reminders.'));
 }
 
-function promptCard(text) {
+/** The card shows the question without the "On my site X," opener every prompt shares; Copy and Open send it whole. */
+function shown(text, label) {
+  const opener = 'On my site ' + label + ', ';
+  if (!text.startsWith(opener)) return text;
+  const rest = text.slice(opener.length);
+  return rest.charAt(0).toUpperCase() + rest.slice(1);
+}
+
+function promptCard(text, label) {
   const copy = el('button', { type: 'button' }, 'Copy');
   copy.addEventListener('click', async () => {
     await navigator.clipboard.writeText(text);
@@ -99,12 +107,12 @@ function promptCard(text) {
     setTimeout(() => { copy.textContent = 'Copy'; }, 1500);
   });
   const open = (label, url) => {
-    const b = el('button', { type: 'button' }, label);
+    const b = el('button', { type: 'button', className: 'open' }, label);
     b.addEventListener('click', () => chrome.tabs.create({ url }));
     return b;
   };
   return el('li', { className: 'prompt' },
-    el('p', {}, text),
+    el('p', {}, shown(text, label)),
     el('div', { className: 'actions' }, copy, open('Open in Claude', claudeUrl(text)), open('Open in ChatGPT', chatgptUrl(text))));
 }
 
@@ -113,7 +121,7 @@ function showPrompts(site, where) {
   view.replaceChildren(
     el('h1', {}, TITLES[where.screen].replace('{id}', String(where.id))),
     el('p', { className: 'muted' }, 'Pick one to hand to your AI. If ChatGPT opens empty, use Copy and paste it in.'),
-    el('ul', { className: 'prompts' }, ...prompts.map(promptCard)));
+    el('ul', { className: 'prompts' }, ...prompts.map((p) => promptCard(p, site.label))));
 }
 
 async function render() {

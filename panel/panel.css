@@ -4,7 +4,7 @@
   --muted: #5f6368;
   --line: #e3e3e8;
   --card: #f6f6f8;
-  --accent: #0b6bcb;
+  --accent: #2358a1;
   --accent-text: #ffffff;
   --warn: #9a3412;
   color-scheme: light dark;
@@ -16,8 +16,8 @@
     --muted: #9aa0a6;
     --line: #3c4043;
     --card: #2a2b2e;
-    --accent: #8ab4f8;
-    --accent-text: #202124;
+    --accent: #4fd1c5;
+    --accent-text: #16181b;
     --warn: #f6ad7b;
   }
 }
@@ -31,9 +31,12 @@ body {
   color: var(--text);
   font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
-.top { display: flex; align-items: center; gap: 8px; font-weight: 600; margin-bottom: 16px; }
+.top { display: flex; align-items: center; gap: 8px; font-weight: 600; margin-bottom: 8px; }
+/* The icon's navy stroke vanishes on a dark panel, so it sits on a white tile there. */
+.top img { border-radius: 6px; }
+@media (prefers-color-scheme: dark) { .top img { background: #ffffff; padding: 2px; } }
 
-h1 { font-size: 15px; margin: 0 0 4px; }
+h1 { font-size: 15px; margin: 0 0 4px; overflow-wrap: anywhere; }
 p { margin: 0 0 12px; }
 .muted { color: var(--muted); }
 .warn { color: var(--warn); }
@@ -67,7 +70,10 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .prompt p { margin-bottom: 10px; }
 .actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .prompt .actions button { font-size: 13px; padding: 5px 8px; }
+.prompt .actions button.open { border-color: var(--accent); color: var(--accent); background: transparent; }
 
 .connect { margin-top: 20px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+.connect a { white-space: nowrap; }
 a { color: var(--accent); }
-.site { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 13px; margin-top: 8px; }
+.site { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 13px; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.site span { overflow-wrap: anywhere; }
