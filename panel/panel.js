@@ -120,7 +120,7 @@ function showPrompts(site, where) {
   const prompts = promptsFor(where.screen, where.id, site.label);
   view.replaceChildren(
     el('h1', {}, TITLES[where.screen].replace('{id}', String(where.id))),
-    el('p', { className: 'muted' }, 'Pick one to hand to your AI. If ChatGPT opens empty, use Copy and paste it in.'),
+    el('p', { className: 'muted' }, 'Pick one to hand to your AI. It opens ready to send, and nothing is sent until you do.'),
     el('ul', { className: 'prompts' }, ...prompts.map((p) => promptCard(p, site.label))));
 }
 
