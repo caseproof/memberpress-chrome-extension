@@ -7,6 +7,9 @@ import { accessFor } from '../lib/access.js';
 
 const view = document.getElementById('view');
 const footer = document.getElementById('site');
+// True only while the panel shows prompts or "Open a MemberPress screen", the views that follow the active tab.
+// A tab change never redraws the add form (it would lose a half-typed address) or the "No access" screen.
+let followsTab = false;
 
 const TITLES = {
   members: 'Members', member: 'Member {id}', subscriptions: 'Subscriptions', subscription: 'Subscription {id}',
@@ -39,6 +42,7 @@ async function requestAccess(site) {
 }
 
 function showAdd(message = '') {
+  followsTab = false;
   footer.hidden = true;
   const input = el('input', { type: 'text', id: 'address', placeholder: 'yoursite.com', autocomplete: 'url', spellcheck: false });
   const error = el('p', { className: 'warn', role: 'alert' }, message);
@@ -68,6 +72,7 @@ function showAdd(message = '') {
 }
 
 function showRefused(site) {
+  followsTab = false;
   footer.hidden = true;
   const retry = el('button', { type: 'button', className: 'primary' }, 'Try again');
   retry.addEventListener('click', async () => {
@@ -85,6 +90,7 @@ function showRefused(site) {
 }
 
 function showElsewhere(site) {
+  followsTab = true;
   view.replaceChildren(
     el('h1', {}, 'Open a MemberPress screen'),
     el('p', { className: 'muted' },
@@ -117,6 +123,7 @@ function promptCard(text, label) {
 }
 
 function showPrompts(site, where) {
+  followsTab = true;
   const prompts = promptsFor(where.screen, where.id, site.label);
   view.replaceChildren(
     el('h1', {}, TITLES[where.screen].replace('{id}', String(where.id))),
@@ -142,7 +149,7 @@ document.getElementById('change').addEventListener('click', async () => {
   await chrome.storage.local.remove('site');
   showAdd();
 });
-chrome.tabs.onActivated.addListener(render);
-chrome.tabs.onUpdated.addListener((_id, info) => { if (info.url || info.status === 'complete') render(); });
+chrome.tabs.onActivated.addListener(() => { if (followsTab) render(); });
+chrome.tabs.onUpdated.addListener((_id, info) => { if (followsTab && (info.url || info.status === 'complete')) render(); });
 
 render();

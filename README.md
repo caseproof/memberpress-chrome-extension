@@ -5,7 +5,8 @@ that screen. One click copies a prompt or opens it in Claude or ChatGPT, and the
 Membership MCP (caseproof/memberintel#11804).
 
 - **One site, asked for at runtime.** The manifest grants no hosts. Adding a site asks Chrome for that one origin
-  (`chrome.permissions.request`), and the panel turns on only in that site's wp-admin.
+  (`chrome.permissions.request`). The panel opens in any tab and shows prompts only on that site's MemberPress
+  screens; anywhere else it says to open one, with "Change site" in reach, so a wrong address never locks the owner out.
 - **Reads the URL only.** The screen and the record id come from the address bar (`lib/screens.js`). It never reads
   the page, calls the site, stores a key or talks to a server of ours.
 - **Prompts live in the extension** (`lib/prompts.js`) and name only the site, the screen and the id.
