@@ -43,3 +43,14 @@ test('a query or hash is dropped, never carried into prompts', () => {
 test('user:password in the address is refused', () => {
   assert.equal(parseSite('https://me:secret@example.com'), null);
 });
+
+test('a wildcard host is refused, so Chrome is never asked for every subdomain', () => {
+  for (const bad of ['*.example.com', 'https://*.example.com', 'http://foo*.example.com/wp-admin', '*']) {
+    assert.equal(parseSite(bad), null, bad);
+  }
+});
+
+test('a host with a port needs no https:// in front', () => {
+  assert.equal(parseSite('example.com:8443').origin, 'https://example.com:8443');
+  assert.equal(parseSite('localhost:8080').origin, 'https://localhost:8080');
+});

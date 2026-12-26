@@ -7,15 +7,18 @@ import { parseSite } from '../lib/site.js';
 function fakeChrome({ site, tabs }) {
   const listeners = { installed: [], startup: [], storage: [], updated: [], activated: [] };
   const calls = [];
+  const removed = [];
+  const behavior = [];
   const on = (list) => ({ addListener: (fn) => list.push(fn) });
   globalThis.chrome = {
     sidePanel: {
-      setPanelBehavior: async () => {},
+      setPanelBehavior: async (opts) => { behavior.push(opts); },
       setOptions: async (opts) => { calls.push(opts); },
     },
     storage: {
       local: { get: async () => (site ? { site } : {}) },
       onChanged: on(listeners.storage),
+      sync: { remove: async (keys) => { removed.push(keys); } },
     },
     runtime: { onInstalled: on(listeners.installed), onStartup: on(listeners.startup) },
     tabs: {
@@ -25,7 +28,7 @@ function fakeChrome({ site, tabs }) {
       onActivated: on(listeners.activated),
     },
   };
-  return { listeners, calls };
+  return { listeners, calls, removed, behavior };
 }
 
 let n = 0;
@@ -61,4 +64,26 @@ test('the right site: the panel is available in its wp-admin', async () => {
 
 test('no site yet: the panel is available everywhere', async () => {
   neverOff(await load({ site: null, tabs: [{ id: 1, url: undefined }] }));
+});
+
+async function boot(reason) {
+  const fake = fakeChrome({ site: null, tabs: [] });
+  await import('../background.js?' + n++);
+  for (const fn of fake.listeners.installed) await fn({ reason });
+  return fake;
+}
+
+test('the toolbar icon opens the side panel', async () => {
+  const { behavior } = await boot('install');
+  assert.deepEqual(behavior, [{ openPanelOnActionClick: true }]);
+});
+
+test('an update from 1.1 deletes the API key, site address and settings it synced', async () => {
+  const { removed } = await boot('update');
+  assert.deepEqual(removed, [['baseUrl', 'apiKey', 'notifications']]);
+});
+
+test('a fresh install leaves synced storage alone', async () => {
+  const { removed } = await boot('install');
+  assert.deepEqual(removed, []);
 });

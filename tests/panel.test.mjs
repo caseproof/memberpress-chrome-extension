@@ -18,18 +18,19 @@ function setup({ site, granted, tabUrl }) {
   const ids = { view: new Node('main'), site: new Node('footer'), 'site-label': new Node('span'), change: new Node('button') };
   globalThis.document = { getElementById: (id) => ids[id], createElement: (tag) => new Node(tag) };
   const tabListeners = { activated: [], updated: [] };
+  const queries = { n: 0 };
   const store = site ? { site } : {};
   globalThis.chrome = {
     storage: { local: { get: async () => ({ ...store }), set: async (o) => Object.assign(store, o), remove: async (k) => { delete store[k]; } } },
     permissions: { contains: async () => granted, request: async () => granted, remove: async () => true },
     tabs: {
-      query: async () => [{ id: 1, url: tabUrl }],
+      query: async () => { queries.n += 1; return [{ id: 1, url: tabUrl }]; },
       create: async () => {},
       onActivated: { addListener: (fn) => tabListeners.activated.push(fn) },
       onUpdated: { addListener: (fn) => tabListeners.updated.push(fn) },
     },
   };
-  return { ids, tabListeners };
+  return { ids, tabListeners, queries };
 }
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
@@ -75,4 +76,16 @@ test('the right site: a tab change does redraw, so the prompts follow the tab', 
   for (const fn of tabListeners.activated) fn({ tabId: 1 });
   await settle();
   assert.notEqual(ids.view.children, shown);
+});
+
+test('a tab that finishes loading in the background does not redraw the panel', async () => {
+  const site = parseSite('801website.com');
+  const { tabListeners, queries } = await open({ site, granted: true, tabUrl: 'https://801website.com/wp-admin/admin.php?page=memberpress-members' });
+  const before = queries.n;
+  for (const fn of tabListeners.updated) fn(2, { status: 'complete' }, { id: 2, active: false });
+  await settle();
+  assert.equal(queries.n, before);
+  for (const fn of tabListeners.updated) fn(1, { status: 'complete' }, { id: 1, active: true });
+  await settle();
+  assert.ok(queries.n > before);
 });

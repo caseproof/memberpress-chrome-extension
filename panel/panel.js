@@ -150,6 +150,6 @@ document.getElementById('change').addEventListener('click', async () => {
   showAdd();
 });
 chrome.tabs.onActivated.addListener(() => { if (followsTab) render(); });
-chrome.tabs.onUpdated.addListener((_id, info) => { if (followsTab && (info.url || info.status === 'complete')) render(); });
+chrome.tabs.onUpdated.addListener((_id, info, tab) => { if (followsTab && tab?.active && (info.url || info.status === 'complete')) render(); });
 
 render();
