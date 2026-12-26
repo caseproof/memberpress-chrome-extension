@@ -4,10 +4,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseSite } from '../lib/site.js';
 
-function fakeChrome({ site, tabs }) {
+function fakeChrome({ site, tabs, granted = [] }) {
   const listeners = { installed: [], startup: [], storage: [], updated: [], activated: [] };
   const calls = [];
   const removed = [];
+  const localRemoved = [];
+  const revoked = [];
   const behavior = [];
   const on = (list) => ({ addListener: (fn) => list.push(fn) });
   globalThis.chrome = {
@@ -16,11 +18,12 @@ function fakeChrome({ site, tabs }) {
       setOptions: async (opts) => { calls.push(opts); },
     },
     storage: {
-      local: { get: async () => (site ? { site } : {}) },
+      local: { get: async () => (site ? { site } : {}), remove: async (keys) => { localRemoved.push(keys); } },
       onChanged: on(listeners.storage),
       sync: { remove: async (keys) => { removed.push(keys); } },
     },
     runtime: { onInstalled: on(listeners.installed), onStartup: on(listeners.startup) },
+    permissions: { getAll: async () => ({ origins: [...granted], permissions: ['storage', 'sidePanel'] }), remove: async (p) => { revoked.push(p); return true; } },
     tabs: {
       query: async () => tabs,
       get: async (id) => tabs.find((t) => t.id === id),
@@ -28,7 +31,7 @@ function fakeChrome({ site, tabs }) {
       onActivated: on(listeners.activated),
     },
   };
-  return { listeners, calls, removed, behavior };
+  return { listeners, calls, removed, behavior, localRemoved, revoked };
 }
 
 let n = 0;
@@ -66,12 +69,14 @@ test('no site yet: the panel is available everywhere', async () => {
   neverOff(await load({ site: null, tabs: [{ id: 1, url: undefined }] }));
 });
 
-async function boot(reason) {
-  const fake = fakeChrome({ site: null, tabs: [] });
+async function boot(reason, previousVersion, granted = []) {
+  const fake = fakeChrome({ site: null, tabs: [], granted });
   await import('../background.js?' + n++);
-  for (const fn of fake.listeners.installed) await fn({ reason });
+  for (const fn of fake.listeners.installed) await fn({ reason, previousVersion });
   return fake;
 }
+
+const EVERY_SITE = ['http://localhost/*', 'http://*/*', 'https://*/*'];
 
 test('the toolbar icon opens the side panel', async () => {
   const { behavior } = await boot('install');
@@ -79,11 +84,26 @@ test('the toolbar icon opens the side panel', async () => {
 });
 
 test('an update from 1.1 deletes the API key, site address and settings it synced', async () => {
-  const { removed } = await boot('update');
+  const { removed } = await boot('update', '1.1', EVERY_SITE);
   assert.deepEqual(removed, [['baseUrl', 'apiKey', 'notifications']]);
 });
 
-test('a fresh install leaves synced storage alone', async () => {
-  const { removed } = await boot('install');
-  assert.deepEqual(removed, []);
+test('an update from 1.1 deletes the member notices it kept on this computer', async () => {
+  const { localRemoved } = await boot('update', '1.1', EVERY_SITE);
+  assert.deepEqual(localRemoved, [['notifications', 'lastMemberCheck']]);
+});
+
+test('an update from 1.1 gives back its access to every site', async () => {
+  const { revoked } = await boot('update', '1.1', EVERY_SITE);
+  assert.deepEqual(revoked, [{ origins: EVERY_SITE }]);
+});
+
+test('an update from 2.0.0 keeps the added site, its access and its storage', async () => {
+  const { removed, localRemoved, revoked } = await boot('update', '2.0.0', ['https://801website.com/*']);
+  assert.deepEqual([removed, localRemoved, revoked], [[], [], []]);
+});
+
+test('a fresh install leaves storage and access alone', async () => {
+  const { removed, localRemoved, revoked } = await boot('install');
+  assert.deepEqual([removed, localRemoved, revoked], [[], [], []]);
 });
