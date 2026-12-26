@@ -1,130 +1,16 @@
-// background.js
-import { NotificationService } from './services/NotificationService.js';
+import { accessAfter1x } from './lib/access.js';
 
-let notificationService;
-let initialized = false;
+// The toolbar icon opens the side panel in every tab. The panel is never turned off for a tab, even after a site is
+// added: if the saved address doesn't match (www, a typo, access removed), the owner must still reach "Change site".
+// Off the added site's wp-admin, the panel shows "Open a MemberPress screen" instead of prompts.
+chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
 
-// Initialize NotificationService
-async function initializeServices() {
-    if (initialized) return;
-    
-    try {
-        notificationService = new NotificationService();
-        await notificationService.initialize();
-        initialized = true;
-        console.log("MemberPress Manager services initialized successfully");
-    } catch (error) {
-        console.error("Failed to initialize services:", error);
-    }
-}
-
-// Handle extension installation
-chrome.runtime.onInstalled.addListener(async () => {
-    console.log("MemberPress Manager Extension Installed");
-    await initializeServices();
-    
-    // Check for settings on installation
-    chrome.storage.sync.get({
-        baseUrl: '',
-        apiKey: ''
-    }, (items) => {
-        if (!items.baseUrl || !items.apiKey) {
-            chrome.runtime.openOptionsPage();
-        }
-    });
+// An update from 1.x clears what 1.1 left: the site address, API key and settings it synced, the member notices it
+// kept on this computer, and its access to every site. Only from 1.x: a later 2.x update keeps the site the owner added.
+chrome.runtime.onInstalled.addListener(async ({ reason, previousVersion } = {}) => {
+  if (reason !== 'update' || !String(previousVersion ?? '').startsWith('1.')) return;
+  await chrome.storage.sync.remove(['baseUrl', 'apiKey', 'notifications']);
+  await chrome.storage.local.remove(['notifications', 'lastMemberCheck']);
+  const granted = await chrome.permissions.getAll();
+  if (granted.origins?.length) await chrome.permissions.remove(accessAfter1x(granted));
 });
-
-// Helper function to get stored credentials
-async function getStoredCredentials() {
-    return new Promise((resolve) => {
-        chrome.storage.sync.get({
-            baseUrl: '',
-            apiKey: ''
-        }, (items) => resolve(items));
-    });
-}
-
-// Helper function for making API requests
-async function makeApiRequest(endpoint, options = {}) {
-    const credentials = await getStoredCredentials();
-    
-    if (!credentials.baseUrl || !credentials.apiKey) {
-        throw new Error('Please configure the extension settings first');
-    }
-
-    // Remove trailing slash from baseUrl if present
-    const baseUrl = credentials.baseUrl.replace(/\/$/, '');
-
-    try {
-        const response = await fetch(`${baseUrl}/wp-json/mp/v1/${endpoint}`, {
-            ...options,
-            headers: {
-                'MEMBERPRESS-API-KEY': credentials.apiKey,
-                'Accept': 'application/json',
-                'Content-Type': 'application/json',
-                ...options.headers
-            }
-        });
-
-        if (!response.ok) {
-            const errorText = await response.text();
-            throw new Error(errorText || 'API request failed');
-        }
-
-        const responseData = await response.json();
-        return {
-            data: responseData,
-            totalPages: parseInt(response.headers.get('X-WP-TotalPages')) || 1,
-            totalItems: parseInt(response.headers.get('X-WP-Total')) || 0
-        };
-    } catch (error) {
-        console.error(`API Request Failed for ${endpoint}:`, error);
-        throw error;
-    }
-}
-
-// Message handlers for popup communication
-chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-    if (!initialized) {
-        initializeServices().then(() => handleMessage(message, sender, sendResponse));
-        return true;
-    }
-    
-    handleMessage(message, sender, sendResponse);
-    return true;
-});
-
-async function handleMessage(message, sender, sendResponse) {
-    try {
-        let response;
-        
-        switch (message.type) {
-            case "getMembers":
-                response = await makeApiRequest(
-                    `members?page=${message.page}&per_page=${message.perPage}${message.search ? '&search=' + encodeURIComponent(message.search) : ''}`
-                );
-                break;
-                
-            case "getMember":
-                response = await makeApiRequest(`members/${message.id}`);
-                break;
-
-            case "getSubscriptions":
-                response = await makeApiRequest(
-                    `subscriptions?page=${message.page}&per_page=${message.perPage}${message.search ? '&search=' + encodeURIComponent(message.search) : ''}`
-                );
-                break;
-
-            case "getSubscription":
-                response = await makeApiRequest(`subscriptions/${message.id}`);
-                break;
-                
-            default:
-                throw new Error('Unknown message type');
-        }
-        
-        sendResponse(response);
-    } catch (error) {
-        sendResponse({ error: error.message });
-    }
-}
